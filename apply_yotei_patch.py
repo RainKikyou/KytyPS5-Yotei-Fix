@@ -5,6 +5,7 @@ root = sys.argv[1]
 def patch(rel, pairs):
     p = root + '/' + rel
     s = io.open(p, 'r', encoding='utf-8', newline='').read()
+    s = s.replace('\r\n', '\n').replace('\r', '\n')
     orig = s
     for old, new in pairs:
         if old not in s:
@@ -14,7 +15,7 @@ def patch(rel, pairs):
             print('MULTIPLE in', rel, ':', old[:100].replace('\n', '\\n'))
             sys.exit(1)
         s = s.replace(old, new)
-    io.open(p, 'w', encoding='utf-8', newline='').write(s)
+    io.open(p, 'w', encoding='utf-8', newline='\n').write(s)
     print('patched', rel, '(%d -> %d bytes)' % (len(orig), len(s)))
 
 # 1. gameContent.h
