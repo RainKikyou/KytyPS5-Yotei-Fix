@@ -1,0 +1,99 @@
+name: Build patched Yotei launcher
+
+on:
+  workflow_dispatch:
+
+jobs:
+  launcher:
+    name: Build launcher (Yotei v0.1.6 + nested .zar app folder fix)
+    runs-on: windows-2025
+
+    steps:
+      - name: Checkout patch files
+        uses: actions/checkout@v4
+
+      - name: Checkout KytyPS5-Erlou v0.1.6
+        uses: actions/checkout@v4
+        with:
+          repository: Erlou93/KytyPS5-Erlou
+          ref: v0.1.6
+          path: yotei
+          submodules: recursive
+
+      - name: Apply launcher patch
+        shell: pwsh
+        run: python apply_yotei_patch.py yotei
+
+      - name: Setup Visual Studio environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Locate vcpkg
+        id: vcpkg
+        shell: pwsh
+        run: |
+          $vcpkgRoot = Split-Path (Get-Command vcpkg).Source
+          "root=$vcpkgRoot" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Install glslang
+        shell: pwsh
+        run: |
+          vcpkg install glslang[tools,opt]:x64-windows
+          "${{ steps.vcpkg.outputs.root }}\installed\x64-windows\tools\glslang" |
+            Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Install Qt 6.10.3
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.10.3"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Verify toolchain
+        shell: cmd
+        run: |
+          git --version
+          cmake --version
+          ninja --version
+          clang-cl --version
+          glslangValidator --version
+          echo Qt6_DIR=%Qt6_DIR%
+
+      - name: Configure
+        shell: cmd
+        run: |
+          cmake -S yotei -B _Build/windows ^
+            -G Ninja ^
+            -DCMAKE_BUILD_TYPE=Release ^
+            -DKYTY_BUILD_ORIGIN=Fork ^
+            -DKYTY_BUILD_REPOSITORY=%GITHUB_REPOSITORY% ^
+            -DKYTY_LAUNCHER_STANDALONE=ON ^
+            -DCMAKE_C_COMPILER=clang-cl ^
+            -DCMAKE_CXX_COMPILER=clang-cl ^
+            -DCMAKE_PREFIX_PATH="%Qt6_DIR%"
+
+      - name: Build launcher
+        shell: cmd
+        run: |
+          cmake --build _Build/windows --target launcher --parallel
+
+      - name: Package launcher
+        shell: pwsh
+        run: |
+          $out = "_Build/windows/launcher-dist"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Get-ChildItem "_Build/windows/launcher" -Force | Where-Object {
+            $_.Name -ne "CMakeFiles" -and $_.Extension -notin @(".lib", ".pdb", ".exp", ".ilk", ".obj")
+          } | Copy-Item -Destination $out -Recurse -Force
+          if (Test-Path "yotei/3rdparty/winpthread/bin/libwinpthread-1.dll") {
+            Copy-Item "yotei/3rdparty/winpthread/bin/libwinpthread-1.dll" $out -Force
+          }
+          Get-ChildItem $out -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
+
+      - name: Upload launcher artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KytyPS5-Yotei-Launcher-Windows-x64
+          path: _Build/windows/launcher-dist/**
+          if-no-files-found: error
