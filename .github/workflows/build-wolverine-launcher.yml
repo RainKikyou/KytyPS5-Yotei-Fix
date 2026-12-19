@@ -1,0 +1,82 @@
+name: Build patched Wolverine launcher
+
+on:
+  workflow_dispatch:
+
+jobs:
+  launcher:
+    name: Build wolverine_launcher (add Chinese console languages)
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout patch files
+        uses: actions/checkout@v4
+
+      - name: Checkout Senaxx/KytyPS5 ec6c3f1
+        uses: actions/checkout@v4
+        with:
+          repository: Senaxx/KytyPS5
+          ref: ec6c3f18460d6b101bce61b51ca04dfef22ddaba
+          path: senaxx
+          submodules: recursive
+
+      - name: Apply wolverine_launcher patch
+        shell: pwsh
+        run: python apply_wolverine_patch.py senaxx
+
+      - name: Setup Visual Studio environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install glslang (prebuilt)
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\glslang.zip"
+          Invoke-WebRequest -Uri "https://github.com/KhronosGroup/glslang/releases/download/main-tot/glslang-main-windows-x86_64-release.zip" -OutFile $zip
+          $dir = "$env:RUNNER_TEMP\glslang"
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $exe = Get-ChildItem $dir -Recurse -File | Where-Object { $_.Name -in @("glslangValidator.exe", "glslang.exe") } | Select-Object -First 1
+          if (-not $exe) { throw "glslangValidator/glslang executable not found in archive" }
+          Write-Host "glslang: $($exe.FullName)"
+          $exe.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Install Qt 6.10.3
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.10.3"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Verify toolchain
+        shell: cmd
+        run: |
+          git --version
+          cmake --version
+          ninja --version
+          clang-cl --version
+          echo Qt6_DIR=%Qt6_DIR%
+
+      - name: Configure
+        shell: cmd
+        run: |
+          cmake -S senaxx -B _Build/windows ^
+            -G Ninja ^
+            -DCMAKE_BUILD_TYPE=Release ^
+            -DKYTY_BUILD_ORIGIN=Fork ^
+            -DKYTY_BUILD_REPOSITORY=%GITHUB_REPOSITORY% ^
+            -DCMAKE_C_COMPILER=clang-cl ^
+            -DCMAKE_CXX_COMPILER=clang-cl ^
+            -DCMAKE_PREFIX_PATH="%Qt6_DIR%"
+
+      - name: Build wolverine_launcher
+        shell: cmd
+        run: |
+          cmake --build _Build/windows --target wolverine_launcher --parallel
+
+      - name: Upload wolverine_launcher
+        uses: actions/upload-artifact@v4
+        with:
+          name: KytyPS5-Wolverine-Launcher-zh
+          path: _Build/windows/wolverine_launcher/wolverine_launcher.exe
+          if-no-files-found: error
