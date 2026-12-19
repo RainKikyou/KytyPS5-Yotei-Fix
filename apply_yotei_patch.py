@@ -121,6 +121,41 @@ patch('src/launcher/src/configurationListWidget.cpp', [
 
 # 4. mainDialog.cpp
 patch('src/launcher/src/mainDialog.cpp', [
+    # banner / checks wording (first-start hints are now imported by PLAY / Precompile themselves)
+    ('\t\treturn {S::Warn, tr("Shader cache: hints not imported"), tr("Shaders page \u2192 Import hints\u2026 first; PLAY waits for it.")};\n',
+     '\t\treturn {S::Warn, tr("Shader cache: hints not imported"),\n'
+     '\t\t        tr("PLAY imports them on the first start (a few minutes); Shaders page \u2192 Import hints\u2026 works too.")};\n'),
+
+    ('\t} else if (!item->IsRunning() && folder_ok && setup == 0) {\n'
+     '\t\tm_ui->play_title->setText(tr("Import shader hints first"));\n',
+     '\t} else if (!item->IsRunning() && folder_ok && setup == 0) {\n'
+     '\t\tm_ui->play_title->setText(tr("Shaders are prepared on first PLAY"));\n'),
+
+    # Update(): let PLAY and Precompile start the shipped-hints import themselves
+    ('\t// v0.1.6: with shipped hints, Precompile waits for their import and Play for a finished precompile.\n'
+     '\tconst int setup = ShaderSetupStep(item);\n',
+     '\t// v0.1.6: with shipped hints, Precompile waits for their import and Play for a finished precompile.\n'
+     '\tconst int  setup         = ShaderSetupStep(item);\n'
+     '\t// Until the shipped hints are imported, PLAY and Precompile import them by themselves instead of\n'
+     '\t// staying disabled until Shaders -> Import hints was used.\n'
+     '\tconst bool hints_pending = setup == 0 && !ShippedHintsKey(item).isEmpty();\n'),
+
+    ('\tm_ui->precompile_button->setEnabled(!precompiling && run_enabled && setup >= 1);\n'
+     '\tm_ui->hints_import_button->setEnabled(!precompiling && run_enabled);\n'
+     '\tm_ui->hints_export_button->setEnabled(!precompiling && run_enabled);\n'
+     '\tm_ui->precompile_pause_button->setVisible(precompiling);\n'
+     '\tm_ui->play_precompile_button->setEnabled(precompiling || (run_enabled && setup >= 1));\n'
+     '\tm_ui->precompile_threads->setEnabled(!precompiling);\n'
+     '\trun_enabled = run_enabled && !precompiling && setup >= 2;\n',
+     '\tm_ui->precompile_button->setEnabled(!precompiling && run_enabled && (setup >= 1 || hints_pending));\n'
+     '\tm_ui->hints_import_button->setEnabled(!precompiling && run_enabled);\n'
+     '\tm_ui->hints_export_button->setEnabled(!precompiling && run_enabled);\n'
+     '\tm_ui->precompile_pause_button->setVisible(precompiling);\n'
+     '\tm_ui->play_precompile_button->setEnabled(precompiling || (run_enabled && (setup >= 1 || hints_pending)));\n'
+     '\tm_ui->precompile_threads->setEnabled(!precompiling);\n'
+     '\trun_enabled = run_enabled && !precompiling && (setup >= 2 || hints_pending);\n'),
+
+    # UpdateChecks
     ('\t\tif (GameContent::IsArchive(info.basedir) && QFileInfo::exists(info.basedir)) {\n'
      '\t\t\tfolder = {S::Ok, tr("Game archive found"), path};\n'
      '\t\t} else if (QDir(info.basedir).exists()) {\n',
