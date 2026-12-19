@@ -77,22 +77,9 @@ jobs:
         run: |
           cmake --build _Build/windows --target launcher --parallel
 
-      - name: Package launcher
-        shell: pwsh
-        run: |
-          $out = "_Build/windows/launcher-dist"
-          New-Item -ItemType Directory -Force -Path $out | Out-Null
-          Get-ChildItem "_Build/windows/launcher" -Force | Where-Object {
-            $_.Name -ne "CMakeFiles" -and $_.Extension -notin @(".lib", ".pdb", ".exp", ".ilk", ".obj")
-          } | Copy-Item -Destination $out -Recurse -Force
-          if (Test-Path "yotei/3rdparty/winpthread/bin/libwinpthread-1.dll") {
-            Copy-Item "yotei/3rdparty/winpthread/bin/libwinpthread-1.dll" $out -Force
-          }
-          Get-ChildItem $out -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
-
-      - name: Upload launcher artifact
+      - name: Upload launcher executable
         uses: actions/upload-artifact@v4
         with:
-          name: KytyPS5-Yotei-Launcher-Windows-x64
-          path: _Build/windows/launcher-dist/**
+          name: KytyPS5-Yotei-Launcher-exe
+          path: _Build/windows/launcher/launcher.exe
           if-no-files-found: error
