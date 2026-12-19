@@ -49,6 +49,10 @@ patch('src/launcher/src/gameContent.cpp', [
 
 # 3. configurationListWidget.cpp
 patch('src/launcher/src/configurationListWidget.cpp', [
+    ('#include "common/archive.h"\n',
+     '#include "common/archive.h"\n'
+     '#include "common/stringUtils.h"\n'),
+
     ('\tinfo.basedir     = archive ? game.absoluteFilePath() : QDir(game_dir).absolutePath();\n',
      '\tinfo.basedir     = archive ? QDir::cleanPath(game_dir) : QDir(game_dir).absolutePath();\n'),
 
