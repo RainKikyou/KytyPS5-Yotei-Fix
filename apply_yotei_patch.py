@@ -192,4 +192,105 @@ patch('src/launcher/src/configurationItem.cpp', [
      '\t\t}\n'),
 ])
 
+# 6. configuration.h: new/default games start with Chinese (Simplified) as the console language
+patch('src/launcher/include/configuration.h', [
+    ('\tstatic constexpr int DEFAULT_CONSOLE_LANGUAGE = 1;\n',
+     '\tstatic constexpr int DEFAULT_CONSOLE_LANGUAGE = 11; // Chinese (Simplified)\n'),
+])
+
+# 7. main_dialog.ui: Display page -> Console language row (after Resolution)
+ui_anchor = ('<item><widget class="QFrame" name="row_resolution_divider">'
+             '<property name="divider" stdset="0"><bool>true</bool></property></widget></item>\n')
+ui_row = (
+    '<item><layout class="QHBoxLayout" name="rowLanguage"><property name="spacing"><number>24</number></property><property name="topMargin"><number>12</number></property>\n'
+    '<item alignment="Qt::AlignTop"><widget class="QLabel" name="rowLanguage_label"><property name="minimumSize"><size><width>280</width><height>0</height></size></property>\n'
+    '<property name="maximumSize"><size><width>280</width><height>16777215</height></size></property><property name="text"><string>Console language</string></property><property name="textStyle" stdset="0"><string notr="true">Body/Strong</string></property></widget></item>\n'
+    '<item><layout class="QVBoxLayout" name="rowLanguageControl"><property name="spacing"><number>8</number></property>\n'
+    '<item><widget class="QComboBox" name="display_language"><property name="minimumSize"><size><width>300</width><height>40</height></size></property>\n'
+    '<property name="maximumSize"><size><width>300</width><height>40</height></size></property>\n'
+    '<property name="select" stdset="0"><bool>true</bool></property><property name="textStyle" stdset="0"><string notr="true">Body/Default</string></property></widget></item>\n'
+    '<item><widget class="QLabel" name="row_language_description"><property name="text"><string>Language the game starts in (--console-language). Games that have their own language setting inside the game still follow it.</string></property>\n'
+    '<property name="wordWrap"><bool>true</bool></property>\n'
+    '<property name="textStyle" stdset="0"><string notr="true">Body/Description</string></property>\n'
+    '<property name="tone" stdset="0"><string notr="true">secondary</string></property>\n'
+    '</widget></item>\n'
+    '</layout></item></layout></item>\n'
+    '<item><widget class="QFrame" name="row_language_divider"><property name="divider" stdset="0"><bool>true</bool></property></widget></item>\n'
+)
+patch('src/launcher/forms/main_dialog.ui', [
+    (ui_anchor, ui_anchor + ui_row),
+])
+
+# 8. mainDialog.cpp: console language combo on the Display page (LoadSettingsPages / ConnectSettingsPages)
+language_list = '''const QStringList CONSOLE_LANGUAGE_NAMES = {
+    "Japanese",
+    "English (United States)",
+    "French (France)",
+    "Spanish (Spain)",
+    "German",
+    "Italian",
+    "Dutch",
+    "Portuguese (Portugal)",
+    "Russian",
+    "Korean",
+    "Chinese (Traditional)",
+    "Chinese (Simplified)",
+    "Finnish",
+    "Swedish",
+    "Danish",
+    "Norwegian",
+    "Polish",
+    "Portuguese (Brazil)",
+    "English (United Kingdom)",
+    "Turkish",
+    "Spanish (Latin America)",
+    "Arabic",
+    "French (Canada)",
+    "Czech",
+    "Hungarian",
+    "Greek",
+    "Romanian",
+    "Thai",
+    "Vietnamese",
+    "Indonesian",
+};
+
+'''
+
+patch('src/launcher/src/mainDialog.cpp', [
+    ('// Display and Graphics: the selected game\'s own settings when it has them, else the global ones.\n'
+     'void MainDialogPrivate::LoadSettingsPages() {\n',
+     language_list +
+     '// Display and Graphics: the selected game\'s own settings when it has them, else the global ones.\n'
+     'void MainDialogPrivate::LoadSettingsPages() {\n'),
+
+    ('\tconst QSignalBlocker block_gpu(m_ui->graphics_gpu);\n',
+     '\tconst QSignalBlocker block_gpu(m_ui->graphics_gpu);\n'
+     '\tconst QSignalBlocker block_language(m_ui->display_language);\n'),
+
+    ('\tm_ui->display_overlay->setCurrentIndex(info->overlay_enabled ? 1 : 0);\n'
+     '\n'
+     '\tm_ui->graphics_tessellation->setChecked(info->tessellation_enabled);\n',
+     '\tm_ui->display_overlay->setCurrentIndex(info->overlay_enabled ? 1 : 0);\n'
+     '\tm_ui->display_language->clear();\n'
+     '\tfor (int i = 0; i < CONSOLE_LANGUAGE_NAMES.size(); i++) {\n'
+     '\t\tm_ui->display_language->addItem(CONSOLE_LANGUAGE_NAMES.at(i), i);\n'
+     '\t}\n'
+     '\tm_ui->display_language->setCurrentIndex(info->console_language >= 0 && info->console_language < CONSOLE_LANGUAGE_NAMES.size()\n'
+     '\t                                              ? info->console_language\n'
+     '\t                                              : Configuration::DEFAULT_CONSOLE_LANGUAGE);\n'
+     '\n'
+     '\tm_ui->graphics_tessellation->setChecked(info->tessellation_enabled);\n'),
+
+    ('\tconnect(m_ui->display_overlay, &QComboBox::activated, this, [this, apply](int) {\n'
+     '\t\tapply([this](Configuration& info) { info.overlay_enabled = m_ui->display_overlay->currentData().toBool(); });\n'
+     '\t});\n',
+     '\tconnect(m_ui->display_overlay, &QComboBox::activated, this, [this, apply](int) {\n'
+     '\t\tapply([this](Configuration& info) { info.overlay_enabled = m_ui->display_overlay->currentData().toBool(); });\n'
+     '\t});\n'
+     '\tconnect(m_ui->display_language, &QComboBox::activated, this, [this, apply](int) {\n'
+     '\t\tapply([this](Configuration& info) { info.console_language = m_ui->display_language->currentIndex(); });\n'
+     '\t});\n'),
+])
+
 print('ALL PATCHES APPLIED')
